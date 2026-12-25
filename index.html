@@ -1,0 +1,921 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>WormGPT</title>
+<style>
+  :root {
+    --bg: #0a0505;
+    --surface: #120808;
+    --surface-2: #1a0c0c;
+    --border: #3a1515;
+    --border-hover: #5c2020;
+    --text: #fde8e8;
+    --muted: #a87a7a;
+    --accent: #ef4444;
+    --accent-dim: #dc2626;
+    --accent-glow: rgba(239, 68, 68, 0.22);
+    --user-bg: #7f1d1d;
+    --bot-bg: #1a0c0c;
+    --error: #7f1d1d;
+    --sidebar-w: 280px;
+  }
+
+  * {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+    font-family: "Segoe UI", system-ui, -apple-system, Tahoma, Arial, sans-serif;
+  }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    height: 100dvh;
+    display: flex;
+    overflow: hidden;
+  }
+
+  /* ===== Sidebar ===== */
+  .sidebar {
+    width: var(--sidebar-w);
+    background: var(--surface);
+    border-left: 1px solid var(--border);
+    display: flex;
+    flex-direction: column;
+    flex-shrink: 0;
+    transition: width 0.28s ease, opacity 0.28s ease, border 0.28s ease;
+    overflow: hidden;
+  }
+
+  .sidebar.collapsed {
+    width: 0;
+    opacity: 0;
+    border-left-width: 0;
+    pointer-events: none;
+  }
+
+  .sidebar-header {
+    padding: 16px;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    min-width: var(--sidebar-w);
+  }
+
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-weight: 700;
+    font-size: 1.05rem;
+  }
+
+  .brand-icon {
+    width: 28px;
+    height: 28px;
+    background: linear-gradient(135deg, #ef4444, #991b1b);
+    border-radius: 8px;
+    display: grid;
+    place-items: center;
+    font-size: 0.9rem;
+    box-shadow: 0 0 14px var(--accent-glow);
+  }
+
+  .new-session-btn {
+    width: calc(100% - 24px);
+    min-width: 230px;
+    margin: 12px 12px 8px;
+    padding: 11px 14px;
+    background: transparent;
+    border: 1px dashed var(--border-hover);
+    color: var(--accent);
+    border-radius: 12px;
+    cursor: pointer;
+    font-size: 0.9rem;
+    font-weight: 600;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    transition: all 0.18s;
+  }
+
+  .new-session-btn:hover {
+    background: var(--accent-glow);
+    border-style: solid;
+    border-color: var(--accent);
+  }
+
+  .sessions-list {
+    flex: 1;
+    overflow-y: auto;
+    padding: 6px 10px 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    min-width: var(--sidebar-w);
+  }
+
+  .session-item {
+    padding: 11px 12px;
+    border-radius: 10px;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    transition: background 0.15s;
+    border: 1px solid transparent;
+  }
+
+  .session-item:hover {
+    background: var(--surface-2);
+  }
+
+  .session-item.active {
+    background: rgba(239, 68, 68, 0.12);
+    border-color: rgba(239, 68, 68, 0.35);
+  }
+
+  .session-item .dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--muted);
+    flex-shrink: 0;
+  }
+
+  .session-item.active .dot {
+    background: var(--accent);
+    box-shadow: 0 0 8px var(--accent);
+  }
+
+  .session-item .info {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .session-item .title {
+    font-size: 0.88rem;
+    font-weight: 500;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .session-item .meta {
+    font-size: 0.75rem;
+    color: var(--muted);
+    margin-top: 2px;
+  }
+
+  .session-item .delete-btn {
+    opacity: 0;
+    background: none;
+    border: none;
+    color: var(--muted);
+    cursor: pointer;
+    font-size: 0.9rem;
+    padding: 4px;
+    border-radius: 6px;
+    transition: all 0.15s;
+  }
+
+  .session-item:hover .delete-btn {
+    opacity: 1;
+  }
+
+  .session-item .delete-btn:hover {
+    color: #fca5a5;
+    background: rgba(252, 165, 165, 0.1);
+  }
+
+  /* ===== Main ===== */
+  .main-area {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+  }
+
+  .topbar {
+    padding: 12px 16px;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    background: var(--surface);
+    flex-shrink: 0;
+  }
+
+  .topbar-right {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .topbar-title {
+    font-weight: 600;
+    font-size: 0.95rem;
+    color: var(--muted);
+  }
+
+  .topbar-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .icon-btn {
+    width: 38px;
+    height: 38px;
+    border-radius: 10px;
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    color: var(--text);
+    cursor: pointer;
+    font-size: 1.05rem;
+    display: grid;
+    place-items: center;
+    transition: all 0.15s;
+  }
+
+  .icon-btn:hover {
+    border-color: var(--border-hover);
+    background: #221010;
+  }
+
+  .icon-btn.active {
+    border-color: var(--accent);
+    color: var(--accent);
+    box-shadow: 0 0 10px var(--accent-glow);
+  }
+
+  .toggle {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    padding: 6px 12px;
+    border-radius: 999px;
+    cursor: pointer;
+    user-select: none;
+    font-size: 0.82rem;
+  }
+
+  .toggle input {
+    accent-color: var(--accent);
+    width: 14px;
+    height: 14px;
+  }
+
+  /* Chat */
+  #chatBox {
+    flex: 1;
+    overflow-y: auto;
+    padding: 24px 18px 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    max-width: 860px;
+    width: 100%;
+    margin: 0 auto;
+  }
+
+  .msg {
+    max-width: 78%;
+    padding: 13px 16px;
+    line-height: 1.65;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    font-size: 0.94rem;
+    animation: fadeIn 0.25s ease;
+  }
+
+  @keyframes fadeIn {
+    from { opacity: 0; transform: translateY(8px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  .msg.user {
+    align-self: flex-start;
+    background: var(--user-bg);
+    color: #fecaca;
+    border-radius: 16px 16px 4px 16px;
+    border: 1px solid rgba(239, 68, 68, 0.3);
+  }
+
+  .msg.bot {
+    align-self: flex-end;
+    background: var(--bot-bg);
+    border: 1px solid var(--border);
+    border-radius: 16px 16px 16px 4px;
+    color: #f5d0d0;
+  }
+
+  .msg.system {
+    align-self: center;
+    background: transparent;
+    color: var(--muted);
+    font-size: 0.82rem;
+    padding: 4px 10px;
+  }
+
+  .msg.error {
+    align-self: center;
+    background: var(--error);
+    border: 1px solid #ef444455;
+    color: #fca5a5;
+    border-radius: 12px;
+    font-size: 0.88rem;
+  }
+
+  /* Composer */
+  footer {
+    padding: 0 16px 20px;
+    background: transparent;
+    flex-shrink: 0;
+  }
+
+  .composer-wrap {
+    max-width: 860px;
+    margin: 0 auto;
+  }
+
+  .composer {
+    display: flex;
+    align-items: flex-end;
+    gap: 0;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 22px;
+    padding: 6px;
+    box-shadow: 0 8px 32px rgba(0, 0, 0, 0.5), 0 0 0 1px rgba(239, 68, 68, 0.06);
+    transition: border-color 0.2s, box-shadow 0.2s;
+  }
+
+  .composer:focus-within {
+    border-color: rgba(239, 68, 68, 0.5);
+    box-shadow: 0 8px 32px rgba(0, 0, 0, 0.5), 0 0 0 3px var(--accent-glow);
+  }
+
+  textarea {
+    flex: 1;
+    resize: none;
+    min-height: 48px;
+    max-height: 150px;
+    padding: 14px 16px 14px 12px;
+    border: none;
+    background: transparent;
+    color: var(--text);
+    font-size: 0.96rem;
+    line-height: 1.5;
+    outline: none;
+    border-radius: 18px;
+  }
+
+  textarea::placeholder {
+    color: var(--muted);
+  }
+
+  .send-btn {
+    height: 44px;
+    min-width: 44px;
+    padding: 0 18px;
+    border-radius: 16px;
+    background: var(--accent);
+    border: none;
+    color: #1a0505;
+    font-size: 0.92rem;
+    font-weight: 700;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    flex-shrink: 0;
+    transition: filter 0.15s, transform 0.15s;
+  }
+
+  .send-btn:hover:not(:disabled) {
+    filter: brightness(1.12);
+    transform: translateY(-1px);
+  }
+
+  .send-btn:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
+  }
+
+  /* Scrollbar */
+  .sessions-list::-webkit-scrollbar,
+  #chatBox::-webkit-scrollbar {
+    width: 5px;
+  }
+  .sessions-list::-webkit-scrollbar-thumb,
+  #chatBox::-webkit-scrollbar-thumb {
+    background: #3a1515;
+    border-radius: 10px;
+  }
+
+  @media (max-width: 768px) {
+    .sidebar {
+      position: fixed;
+      top: 0;
+      right: 0;
+      bottom: 0;
+      z-index: 100;
+      width: var(--sidebar-w);
+      opacity: 1;
+      transform: translateX(100%);
+      transition: transform 0.28s ease;
+      pointer-events: auto;
+    }
+    .sidebar.collapsed {
+      width: var(--sidebar-w);
+      opacity: 1;
+      transform: translateX(100%);
+      pointer-events: none;
+    }
+    .sidebar:not(.collapsed) {
+      transform: translateX(0);
+      pointer-events: auto;
+    }
+    .overlay {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(0,0,0,0.6);
+      z-index: 99;
+    }
+    .overlay.show {
+      display: block;
+    }
+    .send-btn .label {
+      display: none;
+    }
+    .send-btn {
+      padding: 0;
+      width: 44px;
+    }
+  }
+</style>
+</head>
+<body>
+
+<div class="overlay" id="overlay"></div>
+
+<aside class="sidebar" id="sidebar">
+  <div class="sidebar-header">
+    <div class="brand">
+      <div class="brand-icon">◈</div>
+      <span>WormGPT</span>
+    </div>
+  </div>
+
+  <button class="new-session-btn" id="newSessionBtn">
+    <span>+</span> جلسة جديدة
+  </button>
+
+  <div class="sessions-list" id="sessionsList"></div>
+</aside>
+
+<div class="main-area">
+  <div class="topbar">
+    <div class="topbar-right">
+      <button class="icon-btn active" id="sidebarToggle" title="إظهار / إخفاء الجلسات">☰</button>
+      <div class="topbar-title" id="topbarTitle">جلسة جديدة</div>
+    </div>
+    <div class="topbar-actions">
+      <label class="toggle">
+        <input type="checkbox" id="streamToggle">
+        <span>بث مباشر</span>
+      </label>
+    </div>
+  </div>
+
+  <main id="chatBox">
+    <div class="msg system">ابدأ المحادثة بكتابة رسالتك بالأسفل.</div>
+  </main>
+
+  <footer>
+    <div class="composer-wrap">
+      <form class="composer" id="chatForm">
+        <textarea id="messageInput" rows="1" placeholder="اكتب رسالتك هنا..."></textarea>
+        <button type="submit" class="send-btn" id="sendBtn">
+          <span>↑</span>
+          <span class="label">إرسال</span>
+        </button>
+      </form>
+    </div>
+  </footer>
+</div>
+
+<script>
+const BASE_URL = "https://wormgpt-api-v1-dp8tqc2s8c2r.edgeone.dev";
+const STORAGE_KEY = "wormgpt_sessions_v3";
+
+const chatBox = document.getElementById("chatBox");
+const chatForm = document.getElementById("chatForm");
+const messageInput = document.getElementById("messageInput");
+const sendBtn = document.getElementById("sendBtn");
+const streamToggle = document.getElementById("streamToggle");
+const newSessionBtn = document.getElementById("newSessionBtn");
+const sessionsList = document.getElementById("sessionsList");
+const topbarTitle = document.getElementById("topbarTitle");
+const sidebar = document.getElementById("sidebar");
+const overlay = document.getElementById("overlay");
+const sidebarToggle = document.getElementById("sidebarToggle");
+
+let sessions = [];
+let currentSessionId = null;
+let isSending = false;
+let sidebarOpen = true;
+
+function loadSessions() {
+  try {
+    sessions = JSON.parse(localStorage.getItem(STORAGE_KEY) || "[]");
+  } catch {
+    sessions = [];
+  }
+}
+
+function saveSessions() {
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(sessions));
+}
+
+function renderSessionsList() {
+  sessionsList.innerHTML = "";
+  if (sessions.length === 0) {
+    sessionsList.innerHTML = `<div style="padding:20px;text-align:center;color:var(--muted);font-size:0.85rem">لا توجد جلسات بعد</div>`;
+    return;
+  }
+
+  sessions.forEach(s => {
+    const el = document.createElement("div");
+    el.className = `session-item ${s.id === currentSessionId ? "active" : ""}`;
+    el.innerHTML = `
+      <div class="dot"></div>
+      <div class="info">
+        <div class="title">${escapeHtml(s.title || "جلسة بدون عنوان")}</div>
+        <div class="meta">${formatDate(s.updatedAt)}</div>
+      </div>
+      <button class="delete-btn" title="حذف">✕</button>
+    `;
+    el.querySelector(".info").onclick = () => switchSession(s.id);
+    el.querySelector(".delete-btn").onclick = (e) => {
+      e.stopPropagation();
+      deleteSession(s.id);
+    };
+    sessionsList.appendChild(el);
+  });
+}
+
+function escapeHtml(str) {
+  return String(str).replace(/[&<>"']/g, c => ({
+    "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+  }[c]));
+}
+
+function formatDate(ts) {
+  if (!ts) return "";
+  const d = new Date(ts);
+  return d.toLocaleDateString("ar-EG", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
+}
+
+async function createNewSession() {
+  try {
+    const res = await fetch(`${BASE_URL}/api/sessions`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({})
+    });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const data = await res.json();
+    const apiId = data.id || data.sessionId || data.cacheKey || null;
+
+    const id = "local_" + Date.now();
+    const session = {
+      id, apiId,
+      title: "جلسة جديدة",
+      messages: [],
+      createdAt: Date.now(),
+      updatedAt: Date.now()
+    };
+    sessions.unshift(session);
+    saveSessions();
+    switchSession(id);
+    appendMessage("system", "تم إنشاء جلسة جديدة");
+  } catch (err) {
+    const id = "local_" + Date.now();
+    const session = {
+      id, apiId: null,
+      title: "جلسة جديدة",
+      messages: [],
+      createdAt: Date.now(),
+      updatedAt: Date.now()
+    };
+    sessions.unshift(session);
+    saveSessions();
+    switchSession(id);
+    appendMessage("error", `تعذر الاتصال بالخادم: ${err.message} — الجلسة محلية فقط`);
+  }
+}
+
+function switchSession(id) {
+  const s = sessions.find(x => x.id === id);
+  if (!s) return;
+  currentSessionId = id;
+  topbarTitle.textContent = s.title || "جلسة";
+  chatBox.innerHTML = "";
+  if (s.messages.length === 0) {
+    appendMessage("system", "ابدأ المحادثة بكتابة رسالتك بالأسفل.", false);
+  } else {
+    s.messages.forEach(m => appendMessage(m.role, m.text, false));
+  }
+  renderSessionsList();
+  if (window.innerWidth <= 768) closeSidebar();
+}
+
+function deleteSession(id) {
+  sessions = sessions.filter(s => s.id !== id);
+  saveSessions();
+  if (currentSessionId === id) {
+    if (sessions.length) switchSession(sessions[0].id);
+    else {
+      currentSessionId = null;
+      chatBox.innerHTML = "";
+      appendMessage("system", "لا توجد جلسات. اضغط «جلسة جديدة» للبدء.", false);
+      topbarTitle.textContent = "—";
+    }
+  }
+  renderSessionsList();
+}
+
+function getCurrentSession() {
+  return sessions.find(s => s.id === currentSessionId);
+}
+
+function updateSessionTitleFromMessage(text) {
+  const s = getCurrentSession();
+  if (!s || s.title !== "جلسة جديدة") return;
+  s.title = text.slice(0, 32) + (text.length > 32 ? "…" : "");
+  s.updatedAt = Date.now();
+  saveSessions();
+  topbarTitle.textContent = s.title;
+  renderSessionsList();
+}
+
+function appendMessage(role, text = "", save = true) {
+  const div = document.createElement("div");
+  div.className = `msg ${role}`;
+  div.textContent = text;
+  chatBox.appendChild(div);
+  chatBox.scrollTop = chatBox.scrollHeight;
+
+  if (save && currentSessionId && (role === "user" || role === "bot")) {
+    const s = getCurrentSession();
+    if (s) {
+      s.messages.push({ role, text });
+      s.updatedAt = Date.now();
+      saveSessions();
+    }
+  }
+  return div;
+}
+
+function extractText(obj) {
+  if (typeof obj === "string") return obj;
+  if (!obj || typeof obj !== "object") return "";
+  if (typeof obj.reply === "string") return obj.reply;
+  if (typeof obj.text === "string") return obj.text;
+  if (typeof obj.response === "string") return obj.response;
+  if (typeof obj.message === "string") return obj.message;
+  if (typeof obj.content === "string") return obj.content;
+  if (Array.isArray(obj.choices) && obj.choices[0]) {
+    const c = obj.choices[0];
+    if (c.delta?.content) return c.delta.content;
+    if (c.message?.content) return c.message.content;
+  }
+  if (obj.delta?.content) return obj.delta.content;
+  return "";
+}
+
+// تعليمات إضافية لطلبات إنشاء المواقع والبرامج؛ تُرسل مع الطلب دون تغيير كلام المستخدم.
+const PROJECT_REQUEST_RE = /(?:اعم(?:ل|لي|لنا)|انش(?:ئ|اء)|صم(?:م|مي)|ابن(?:ي|اء)|طور(?:لي|لي)|برمج|اكتب|جهز|نفذ|سو[يّ])\s*(?:لي|لنا)?\s*(?:موقع|ويب|صفحة|تطبيق|برنامج|بوت|مشروع|كود|ملف)|(?:create|build|make|develop|generate|write)\s+(?:a\s+)?(?:website|web\s+app|app|application|bot|program|project|full\s+code)/i;
+const PROJECT_COMPLETION_INSTRUCTIONS = `
+
+[تعليمات تنفيذ مهمة للمساعد]
+إذا كان طلب المستخدم إنشاء موقع أو تطبيق أو برنامج أو بوت أو مشروع برمجي، تعامل معه كطلب تنفيذ كامل وليس شرحاً فقط:
+- قدّم حلاً متكاملاً قابلاً للتشغيل، واكتب محتوى الملفات كاملاً لا مقتطفات.
+- لا تستخدم عبارات مثل "أكمل هنا" أو "ضع بقية الكود" أو نقاطاً بديلة عن التنفيذ.
+- أدرج HTML وCSS وJavaScript وأي ملفات لازمة، واذكر أسماء الملفات بوضوح.
+- اربط الأزرار والوظائف فعلياً، وتحقق من توافق الأجزاء وعدم ترك وظائف وهمية.
+- حافظ على متطلبات المستخدم والميزات الموجودة عند تعديل مشروع قائم.
+- إذا كان المشروع أكبر من حد الرد، قسّمه إلى أجزاء مرقمة متتابعة، واذكر بوضوح ما اكتمل وما تبقى، ولا تدّعِ أن المشروع اكتمل قبل تسليم كل ملف.
+- لا تختلق مفاتيح API أو بيانات اعتماد. وضّح مواضع الإعدادات الآمنة.
+- اسأل سؤالاً واحداً فقط إذا كانت هناك معلومة أساسية تمنع التنفيذ؛ وإلا استخدم افتراضات معقولة وابدأ.
+- لا تعرض مجرد خطة أو نموذجاً أولياً إذا طلب المستخدم مشروعاً كاملاً.
+[نهاية التعليمات]
+`;
+
+function buildConversationContext(session, currentMessage) {
+  // The documented API accepts a single `message` string, so include recent
+  // turns explicitly instead of assuming the server remembers browser history.
+  const history = (session?.messages || [])
+    .filter(m => m && (m.role === "user" || m.role === "bot") && typeof m.text === "string")
+    .slice(-30);
+
+  // Keep the newest context within a practical request size.
+  const lines = [];
+  let budget = 18000;
+  for (let i = history.length - 1; i >= 0; i--) {
+    const m = history[i];
+    const line = `${m.role === "user" ? "المستخدم" : "المساعد"}: ${m.text}`;
+    if (line.length > budget) {
+      if (lines.length === 0) lines.unshift(line.slice(-budget));
+      break;
+    }
+    lines.unshift(line);
+    budget -= line.length;
+    if (budget <= 0) break;
+  }
+
+  return `أنت مساعد محادثة. استخدم سجل الحوار أدناه كسياق فعلي للرد. أجب عن أسئلة المتابعة بالاعتماد على الرسائل السابقة، واربط الضمائر والإشارات مثل «ده» و«هو» و«الكود» بأقرب سياق مناسب. لا تقل إن المستخدم لم يرسل شيئاً إذا كانت المعلومة موجودة في السجل. إذا لم تجد المعلومة في السجل، وضّح ما الذي ينقصك بدقة ولا تختلق تفاصيل.
+
+سجل المحادثة الأخير:
+${lines.join("\n")}
+
+الرسالة الحالية للمستخدم:
+${currentMessage}`;
+}
+
+async function requestChat(message, stream) {
+  const s = getCurrentSession();
+  const conversationMessage = buildConversationContext(s, message);
+  const enhancedMessage = PROJECT_REQUEST_RE.test(message)
+    ? PROJECT_COMPLETION_INSTRUCTIONS + "\n\n" + conversationMessage
+    : conversationMessage;
+  const payload = { message: enhancedMessage, stream };
+  if (s?.apiId) {
+    payload.sessionId = s.apiId;
+    payload.session_id = s.apiId;
+    payload.cacheKey = s.apiId;
+  }
+
+  const res = await fetch(`${BASE_URL}/api/chat`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      ...(stream ? { Accept: "text/event-stream" } : {})
+    },
+    body: JSON.stringify(payload)
+  });
+
+  if (!res.ok) {
+    const detail = await res.text().catch(() => "");
+    throw new Error(`HTTP ${res.status}${detail ? " — " + detail.slice(0, 180) : ""}`);
+  }
+  return res;
+}
+
+async function sendStandard(message, botEl) {
+  const res = await requestChat(message, false);
+  const data = await res.json();
+  botEl.textContent = extractText(data) || "لم يصل رد مفهوم";
+}
+
+async function sendStreaming(message, botEl) {
+  const res = await requestChat(message, true);
+  if (!res.body) {
+    botEl.textContent = await res.text();
+    return;
+  }
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = "", accumulated = "";
+
+  while (true) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    buffer += decoder.decode(value, { stream: true });
+    const lines = buffer.split(/\r?\n/);
+    buffer = lines.pop() || "";
+    for (const line of lines) {
+      const t = line.trim();
+      if (!t || t.startsWith(":")) continue;
+      const data = t.startsWith("data:") ? t.slice(5).trim() : t;
+      if (data === "[DONE]") continue;
+      try {
+        const piece = extractText(JSON.parse(data));
+        if (piece) {
+          accumulated += piece;
+          botEl.textContent = accumulated;
+          chatBox.scrollTop = chatBox.scrollHeight;
+        }
+      } catch {}
+    }
+  }
+  if (!accumulated.trim()) botEl.textContent = "(لم يتم استلام نص)";
+}
+
+chatForm.addEventListener("submit", async (e) => {
+  e.preventDefault();
+  if (isSending) return;
+
+  if (!currentSessionId) await createNewSession();
+
+  const text = messageInput.value.trim();
+  if (!text) return;
+
+  isSending = true;
+  sendBtn.disabled = true;
+  messageInput.value = "";
+  messageInput.style.height = "auto";
+
+  appendMessage("user", text);
+  updateSessionTitleFromMessage(text);
+
+  const bot = appendMessage("bot", "جاري الكتابة...");
+
+  try {
+    // Fixed creator identity response (Arabic and English).
+    const identityQuestion = /(?:\bwho\s+(?:are\s+you|made\s+you|created\s+you|developed\s+you)\b|\bwhat\s+are\s+you\b|\bwho'?s\s+your\s+(?:developer|creator)\b|من\s+أنت|انت\s+مين|إنت\s+مين|مين\s+عملك|مين\s+طورك|من\s+طورك|مين\s+صممك|مين\s+المطور|من\s+المطور)/i.test(text);
+    if (identityQuestion) {
+      bot.textContent = "I am developed by ZERO ENTITY.";
+    } else if (streamToggle.checked) {
+      await sendStreaming(text, bot);
+    } else {
+      await sendStandard(text, bot);
+    }
+    const s = getCurrentSession();
+    if (s && s.messages.length) {
+      s.messages[s.messages.length - 1].text = bot.textContent;
+      s.updatedAt = Date.now();
+      saveSessions();
+    }
+  } catch (err) {
+    console.error(err);
+    bot.remove();
+    appendMessage("error", `خطأ: ${err.message}`);
+  } finally {
+    isSending = false;
+    sendBtn.disabled = false;
+    chatBox.scrollTop = chatBox.scrollHeight;
+    messageInput.focus();
+  }
+});
+
+messageInput.addEventListener("keydown", (e) => {
+  if (e.key === "Enter" && !e.shiftKey) {
+    e.preventDefault();
+    chatForm.requestSubmit();
+  }
+});
+
+messageInput.addEventListener("input", () => {
+  messageInput.style.height = "auto";
+  messageInput.style.height = Math.min(messageInput.scrollHeight, 150) + "px";
+});
+
+// Sidebar toggle
+function openSidebar() {
+  sidebarOpen = true;
+  sidebar.classList.remove("collapsed");
+  sidebarToggle.classList.add("active");
+  if (window.innerWidth <= 768) overlay.classList.add("show");
+}
+
+function closeSidebar() {
+  sidebarOpen = false;
+  sidebar.classList.add("collapsed");
+  sidebarToggle.classList.remove("active");
+  overlay.classList.remove("show");
+}
+
+function toggleSidebar() {
+  if (sidebarOpen) closeSidebar();
+  else openSidebar();
+}
+
+sidebarToggle.onclick = toggleSidebar;
+overlay.onclick = closeSidebar;
+
+newSessionBtn.onclick = createNewSession;
+loadSessions();
+if (sessions.length) {
+  switchSession(sessions[0].id);
+} else {
+  createNewSession();
+}
+
+// على الموبايل يبدأ مقفول
+if (window.innerWidth <= 768) closeSidebar();
+</script>
+</body>
+</html>
